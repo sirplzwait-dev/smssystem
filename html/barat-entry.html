@@ -15,10 +15,11 @@ if ('serviceWorker' in navigator) {
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <script>
-const sb = window.supabase.createClient(
-'https://rdlliurzgwwfjscgwssa.supabase.co',
-'sb_publishable_HX1QmjO0SPyW3rUoihZkkQ_tRTE1bLc'
-);
+const sb = window.__sgunmsCloudClient || (window.__sgunmsCloudClient = window.supabase.createClient(
+    'https://rdlliurzgwwfjscgwssa.supabase.co',
+    'sb_publishable_HX1QmjO0SPyW3rUoihZkkQ_tRTE1bLc',
+    { auth: { persistSession:true, autoRefreshToken:true, detectSessionInUrl:true, storageKey:'sgunms-auth-session' } }
+));
 
 document.addEventListener("DOMContentLoaded", async () => {
     const {
@@ -666,7 +667,7 @@ document.addEventListener("DOMContentLoaded", async () => {
    OFFLINE TEST MODE
    Login/session requirement is disabled.
    ========================================== */
-window.OFFLINE_TEST_MODE = true;
+window.OFFLINE_TEST_MODE = false;
 window.TEST_USER_ID = localStorage.getItem("test_user_id") || "offline-test-user";
 </script>
 
@@ -983,6 +984,10 @@ async function saveGuest() {
     let eventSetup = {};
     try { eventSetup = JSON.parse(localStorage.getItem("offlineSetupData") || localStorage.getItem("eventSetupData") || "{}"); } catch(e) {}
     const eventId = ensureActiveEventId();
+    if (!eventId) {
+        alert("सक्रिय बारात Event ID नहीं मिला। कृपया Event को Setup से खोलें या पेज को सही event_id के साथ खोलें। Entry सेव नहीं की गई है।");
+        return;
+    }
 
     guests.push({
        user_id:userId,
@@ -1073,7 +1078,7 @@ function renderSetupData(data){
         mehndi:    {title:"🌿 शुभ मेहंदी समारोह", first:"bride", firstLabel:"आयुष्मती", second:"groom", secondLabel:"चिरंजीवी"},
         sangeet:   {title:"🎶 शुभ संगीत समारोह", first:"groom", firstLabel:"चिरंजीवी", second:"bride", secondLabel:"आयुष्मती"},
         tilak:     {title:"🪔 शुभ तिलक", first:"groom", firstLabel:"चिरंजीवी", second:"bride", secondLabel:"आयुष्मती"},
-        barat:     {title:"🥁 शुभ बरात", first:"bride", firstLabel:"आयुष्मती", second:"groom", secondLabel:"चिरंजीवी"},
+        barat:     {title:"🥁 शुभ बरात", first:"groom", firstLabel:"चिरंजीवी", second:"bride", secondLabel:"आयुष्मती"},
         reception: {title:"🎉 शुभ Reception", first:"groom", firstLabel:"चिरंजीवी", second:"bride", secondLabel:"आयुष्मती"},
         vidaai:    {title:"🚗 शुभ विदाई समारोह", first:"bride", firstLabel:"आयुष्मती", second:"groom", secondLabel:"चिरंजीवी"}
     };
@@ -1107,51 +1112,81 @@ function renderSetupData(data){
 }
     
 async function syncData(){
-    if(!navigator.onLine){
-       return;
-    }
+    if (!navigator.onLine) return;
 
-    let guests = JSON.parse(localStorage.getItem("offlineGuests") || "[]");
-    // Make retrying sync idempotent: assign IDs before any network write and persist them.
-    guests = guests.map(g => ({...g, id: g.id || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+"-"+Math.random().toString(36).slice(2))}));
+    let guests = [];
+    try {
+        guests = JSON.parse(localStorage.getItem("offlineGuests") || "[]");
+        if (!Array.isArray(guests)) guests = [];
+    } catch (e) {
+        console.error("Invalid offline guest queue:", e);
+        return;
+    }
+    if (!guests.length) return;
+
+    // Assign stable IDs before network writes so retries remain idempotent.
+    guests = guests.map(g => ({
+        ...g,
+        id: g.id || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + "-" + Math.random().toString(36).slice(2))
+    }));
     localStorage.setItem("offlineGuests", JSON.stringify(guests));
 
-    for(let g of guests){
-        const result = await sb.auth.getUser();
+    const pending = [];
+    let authUser = null;
+    try {
+        const authResult = await sb.auth.getUser();
+        authUser = authResult?.data?.user || null;
+    } catch (e) {
+        console.warn("Guest sync postponed: authentication unavailable", e);
+    }
 
-        if(result.data && result.data.user){
-           g.user_id = result.data.user.id;
+    // Keep every record locally unless Supabase confirms its upsert.
+    for (const g of guests) {
+        const userId = authUser?.id || g.user_id;
+        if (!userId || userId === "offline-user" || userId === "offline-test-user") {
+            pending.push(g);
+            continue;
         }
-        if(!g.user_id || g.user_id === "offline-user"){
-           continue;
-        }
-          
-        g.id = g.id || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+"-"+Math.random().toString(36).slice(2));
+
         const guestData = {
-          id: g.id,
-          user_id: g.user_id,
-          name: g.name,
-          amount: g.amount,
-          state: g.state,
-          district: g.district,
-          village: g.village,
-          payment_mode: g.payment_mode,
-          event_type: g.event_type || localStorage.getItem("currentMarriageEvent") || "barat",
-          event_id: g.event_id || localStorage.getItem("currentEventId") || null,
-          event_date: g.event_date || "",
-          event_person: g.event_person || "",
-          event_person_2: g.event_person_2 || ""
+            id: g.id,
+            user_id: userId,
+            name: g.name,
+            amount: g.amount,
+            state: g.state,
+            district: g.district,
+            village: g.village,
+            payment_mode: g.payment_mode,
+            event_type: g.event_type || localStorage.getItem("currentMarriageEvent") || "barat",
+            event_id: g.event_id || localStorage.getItem("currentEventId") || null,
+            event_date: g.event_date || "",
+            event_person: g.event_person || "",
+            event_person_2: g.event_person_2 || ""
         };
 
-        const { error } = await sb.from("guests").upsert([guestData], { onConflict: "id" });
+        if (!guestData.event_id) {
+            pending.push(g);
+            console.warn("Guest sync postponed: missing event_id", g.id);
+            continue;
+        }
 
-        if(error){
-           console.log("FULL ERROR =", error);
-           return;
+        try {
+            const { error } = await sb.from("guests").upsert([guestData], { onConflict: "id" });
+            if (error) {
+                console.error("Guest sync failed; entry retained locally:", error);
+                pending.push(g);
+            }
+        } catch (error) {
+            console.error("Guest sync failed; entry retained locally:", error);
+            pending.push(g);
         }
     }
 
-    localStorage.removeItem("offlineGuests");
+    if (pending.length) {
+        localStorage.setItem("offlineGuests", JSON.stringify(pending));
+    } else {
+        localStorage.removeItem("offlineGuests");
+    }
 }
 
 document.getElementById("logoutBtn").onclick = async () => {

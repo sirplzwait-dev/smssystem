@@ -671,7 +671,7 @@ body{background:linear-gradient(135deg,#fffaf0,#ffffff 55%,#f5f1e8)!important}
 </div>
 <script>
 const SB_URL='https://rdlliurzgwwfjscgwssa.supabase.co',SB_KEY='sb_publishable_HX1QmjO0SPyW3rUoihZkkQ_tRTE1bLc';
-const sb=window.supabase.createClient(SB_URL,SB_KEY);
+const sb=window.__sgunmsCloudClient || (window.__sgunmsCloudClient=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'sgunms-auth-session'}}));
 let eventData=null,entries=[],filteredEntries=[];
 const icons={tilak:'🪔',barat:'🥁',reception:'🎉',birthday:'🎂',anniversary:'💐',engagement:'💍',mundan:'👶',griha_pravesh:'🏠','griha pravesh':'🏠',marriage:'💍',other:'🎉'};
 const pages={tilak:'tilak-entry.html',barat:'barat-entry.html',reception:'reception-entry.html',birthday:'birthday-entry.html',anniversary:'anniversary-entry.html',engagement:'engagement-entry.html',mundan:'generic-event-entry.html?type=Mundan',griha_pravesh:'griha-pravesh-entry.html','griha pravesh':'griha-pravesh-entry.html',marriage:'barat-entry.html',other:'generic-event-entry.html'};
@@ -1046,7 +1046,7 @@ async function load(){
    }catch(_){}
  },100);
 }
-function setupForEntry(e){const t=typeOf(e);const d={...e,event_group:e.event_group||t,event_type:t,event_date:eventDate(e),welcome_name:e.welcome_name||''};if(t==='tilak'||t==='reception'){d.groom_name=e.groom_name||e.person1||'';d.bride_name=e.bride_name||e.person2||''}else if(t==='barat'){d.bride_name=e.bride_name||e.person1||'';d.groom_name=e.groom_name||e.person2||''}else if(t==='birthday'){d.name=e.name||e.birthday_name||e.person1||'';d.birthday_name=d.name;d.groom_name=d.name}else if(t==='anniversary'){d.husband_name=e.husband_name||e.groom_name||e.person1||'';d.wife_name=e.wife_name||e.bride_name||e.person2||'';d.groom_name=d.husband_name;d.bride_name=d.wife_name}else{d.name=e.name||e.person1||'';d.groom_name=d.name}return d}
+function setupForEntry(e){const t=typeOf(e);const d={...e,event_group:e.event_group||t,event_type:t,event_date:eventDate(e),welcome_name:e.welcome_name||''};if(t==='tilak'||t==='barat'||t==='reception'){d.groom_name=e.groom_name||e.person1||'';d.bride_name=e.bride_name||e.person2||''}else if(t==='birthday'){d.name=e.name||e.birthday_name||e.person1||'';d.birthday_name=d.name;d.groom_name=d.name}else if(t==='anniversary'){d.husband_name=e.husband_name||e.groom_name||e.person1||'';d.wife_name=e.wife_name||e.bride_name||e.person2||'';d.groom_name=d.husband_name;d.bride_name=d.wife_name}else{d.name=e.name||e.person1||'';d.groom_name=d.name}return d}
 document.getElementById('entrySearch').addEventListener('input',()=>applyEntryFilters(true));
 document.getElementById('paymentFilter').addEventListener('change',()=>applyEntryFilters(true));
 document.getElementById('clearEntryFilter').onclick=()=>{document.getElementById('entrySearch').value='';document.getElementById('paymentFilter').value='all';applyEntryFilters(true)};
